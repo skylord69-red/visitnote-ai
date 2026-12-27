@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VisitNote AI: prepare for your doctor visit</title>
+<style>
+:root{--bg:#eef6f8;--ink:#0f3440;--panel:#fff;--me:#cfeaf1}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c222a;--ink:#e4f6fa;--panel:#12323d;--me:#1d5262}}
+body{margin:0;padding:1.25rem;background:var(--bg);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
+main{max-width:34rem;margin:auto}
+h1{font:700 2.2rem/1.1 Georgia,serif;margin:.5rem 0}
+#log p{background:var(--panel);padding:.7rem 1rem;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log p.user{background:var(--me);margin-left:2rem}
+input,textarea,button{box-sizing:border-box;font:inherit;padding:.6rem;border:2px solid var(--ink);border-radius:6px;background:var(--panel);color:var(--ink)}
+input,textarea{width:100%;margin:.3rem 0}
+button{cursor:pointer;margin-right:.4rem}
+</style>
+</head>
+<body>
+<main>
+  <h1>VisitNote AI</h1>
+  <p>Prepares notes for your doctor. It is not a doctor. In an emergency, call 112. Your messages are sent to an AI service, so leave out names and ID numbers.</p>
+  <label for="code">Access code</label>
+  <input id="code" type="password">
+  <div id="log" aria-live="polite"><p>What problem would you like to discuss with your doctor?</p></div>
+  <label for="text">Your answer</label>
+  <textarea id="text" rows="3" maxlength="2000"></textarea>
+  <button id="send">Send</button>
+  <button id="sum">Make summary</button>
+  <p id="status" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const history = [];
+function show(role, text) {
+  const p = document.createElement("p");
+  p.className = role;
+  p.textContent = text;
+  $("log").append(p);
+  p.scrollIntoView({ block: "nearest" });
+}
+async function send(text) {
+  if (!text || $("send").disabled) return;
+  $("send").disabled = $("sum").disabled = true;
+  $("status").textContent = "Thinking…";
+  const messages = [...history, { role: "user", content: text }];
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messages, code: $("code").value })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    history.push(messages[messages.length - 1], { role: "assistant", content: data.reply });
+    show("user", text);
+    show("assistant", data.reply);
+    $("text").value = "";
+    $("status").textContent = "";
+  } catch (e) {
+    $("status").textContent = e.message || "Something went wrong.";
+  } finally {
+    $("send").disabled = $("sum").disabled = false;
+  }
+}
+$("send").onclick = () => send($("text").value.trim());
+$("sum").onclick = () => send("Please make my summary for the doctor.");
+</script>
+</body>
+</html>
